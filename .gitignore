@@ -1,7 +1,43 @@
-node_modules/
-client/node_modules/
-server/node_modules/
-client/dist/
-server/dist/
-*.gag_tmp
+# ── .NET build outputs ────────────────────────────────────────
+bin/
+obj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# ── Rider / VS / VS Code ──────────────────────────────────────
+.vs/
+.vscode/
+.idea/
+*.DotSettings.user
+
+# ── NuGet ─────────────────────────────────────────────────────
+*.nupkg
+*.snupkg
+project.lock.json
+project.fragment.lock.json
+artifacts/
+
+# ── Blazor / ASP.NET ──────────────────────────────────────────
+# Static web assets staging directory
+.nx/
+wwwroot/.nx/
+
+# ── Secrets & environment ──────────────────────────────────────
 .env
+.env.local
+appsettings.Development.json
+secrets.json
+
+# ── OS noise ──────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── Temporary / project-specific ──────────────────────────────
+*.gag_tmp
+
+# ── Old React artefacts (removed, kept as safety net) ─────────
+node_modules/
+dist/
