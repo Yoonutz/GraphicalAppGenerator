@@ -1,0 +1,166 @@
+@using Blazor.Diagrams
+@using Blazor.Diagrams.Components
+@using Blazor.Diagrams.Core.Models
+@using Blazor.Diagrams.Core.Models.Base
+@using Blazor.Diagrams.Core.Geometry
+@using DiagramPoint = Blazor.Diagrams.Core.Geometry.Point
+@using Blazor.Diagrams.Core.Options
+@using Blazor.Diagrams.Core.Anchors
+@using Blazor.Diagrams.Options
+@using GAG.App.Canvas
+@using GAG.App.Models
+@using GAG.App.Services
+@inject GraphStore Store
+@inject ProjectService ProjectSvc
+@implements IDisposable
+
+<div class="gag-canvas-wrapper">
+    <CascadingValue Value="_diagram" IsFixed="true">
+        <DiagramCanvas class="gag-diagram" />
+    </CascadingValue>
+</div>
+
+@code {
+    [Parameter] public string? SelectedNodeId { get; set; }
+    [Parameter] public EventCallback<string?> SelectedNodeIdChanged { get; set; }
+    [Parameter] public EventCallback<FileNodeModel> OnNodeSelected { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private BlazorDiagram _diagram = default!;
+
+    protected override void OnInitialized()
+    {
+        var opts = new BlazorDiagramOptions
+        {
+            AllowMultiSelection = false,
+            Zoom = { Enabled = true, Inverse = true },
+        };
+        _diagram = new BlazorDiagram(opts);
+        _diagram.RegisterComponent<FileNodeModel, FileNodeWidget>();
+
+        _diagram.SelectionChanged += OnSelectionChanged;
+        _diagram.Links.Added += OnLinkAdded;
+        _diagram.Nodes.Added += node => { if (node is FileNodeModel fn) fn.Moved += _ => OnChanged.InvokeAsync(); };
+        Store.OnChange += Refresh;
+    }
+
+    // ── Public API called by parent ──────────────────────────────────────────
+
+    public void LoadSnapshot(ProjectSnapshot snapshot)
+    {
+        _diagram.SuspendRefresh = true;
+        _diagram.Nodes.Clear();
+        _diagram.Links.Clear();
+
+        var nodeMap = new Dictionary<string, FileNodeModel>();
+        foreach (var sn in snapshot.Nodes)
+        {
+            var node = new FileNodeModel(sn.Id, sn.Data, new DiagramPoint(sn.Position.X, sn.Position.Y));
+            _diagram.Nodes.Add(node);
+            nodeMap[sn.Id] = node;
+        }
+
+        foreach (var se in snapshot.Edges)
+        {
+            if (!nodeMap.TryGetValue(se.Source, out var src) ||
+                !nodeMap.TryGetValue(se.Target, out var tgt)) continue;
+
+            var link = new EventLinkModel(se.Id, src.OutPort, tgt.InPort, se.Data);
+            _diagram.Links.Add(link);
+        }
+
+        _diagram.SuspendRefresh = false;
+        _diagram.Refresh();
+    }
+
+    public ProjectSnapshot BuildSnapshot(string debugPath, string releasePath) => new()
+    {
+        Version     = "1",
+        DebugPath   = debugPath,
+        ReleasePath = releasePath,
+        Nodes = _diagram.Nodes.OfType<FileNodeModel>().Select(n => new SnapshotNode
+        {
+            Id       = n.Id,
+            Position = new SnapshotPosition { X = n.Position.X, Y = n.Position.Y },
+            Data     = n.Data,
+        }).ToList(),
+        Edges = _diagram.Links.OfType<EventLinkModel>().Select(l => new SnapshotEdge
+        {
+            Id     = l.Id,
+            Source = ((l.Source as SinglePortAnchor)!.Port.Parent as FileNodeModel)!.Id,
+            Target = ((l.Target as SinglePortAnchor)!.Port.Parent as FileNodeModel)!.Id,
+            Data   = l.Data,
+        }).ToList(),
+    };
+
+    public void AddNode(string fileName)
+    {
+        var data = new FileNodeData { FileName = fileName };
+        var node = new FileNodeModel(Guid.NewGuid().ToString(), data,
+            new DiagramPoint(80 + _diagram.Nodes.Count * 220, 80));
+        _diagram.Nodes.Add(node);
+    }
+
+    public void AutoLayout()
+    {
+        const double hGap = 220, vGap = 140;
+        var nodes = _diagram.Nodes.OfType<FileNodeModel>().ToList();
+        for (int i = 0; i < nodes.Count; i++)
+            nodes[i].SetPosition(80 + (i % 4) * hGap, 80 + (i / 4) * vGap);
+        _diagram.Refresh();
+    }
+
+    public void DeleteNode(string id)
+    {
+        var node = _diagram.Nodes.OfType<FileNodeModel>().FirstOrDefault(n => n.Id == id);
+        if (node is null) return;
+        // Remove connected links first
+        var toRemove = _diagram.Links.Where(l =>
+            (l.Source as SinglePortAnchor)?.Port.Parent == node ||
+            (l.Target as SinglePortAnchor)?.Port.Parent == node).ToList();
+        foreach (var l in toRemove) _diagram.Links.Remove(l);
+        _diagram.Nodes.Remove(node);
+        if (SelectedNodeId == id)
+            SelectedNodeIdChanged.InvokeAsync(null);
+    }
+
+    public FileNodeModel? FindNode(string id) =>
+        _diagram.Nodes.OfType<FileNodeModel>().FirstOrDefault(n => n.Id == id);
+
+    public IEnumerable<FileNodeModel> AllNodes =>
+        _diagram.Nodes.OfType<FileNodeModel>();
+
+    public IEnumerable<EventLinkModel> AllLinks =>
+        _diagram.Links.OfType<EventLinkModel>();
+
+    // ── Events ───────────────────────────────────────────────────────────────
+
+    private void OnSelectionChanged(Blazor.Diagrams.Core.Models.Base.SelectableModel model)
+    {
+        if (model is FileNodeModel node && node.Selected)
+        {
+            SelectedNodeIdChanged.InvokeAsync(node.Id);
+            OnNodeSelected.InvokeAsync(node);
+        }
+        else if (!_diagram.Nodes.Any(n => n.Selected))
+        {
+            SelectedNodeIdChanged.InvokeAsync(null);
+        }
+    }
+
+    private void OnLinkAdded(BaseLinkModel link)
+    {
+        if (link is EventLinkModel el && string.IsNullOrEmpty(el.Data.Label))
+            el.Data.Label = "event";
+        OnChanged.InvokeAsync();
+    }
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        _diagram.SelectionChanged -= OnSelectionChanged;
+        _diagram.Links.Added -= OnLinkAdded;
+        Store.OnChange -= Refresh;
+    }
+}

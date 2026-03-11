@@ -1,0 +1,41 @@
+@using GAG.App.Services
+@inject GraphStore Store
+@implements IDisposable
+
+@if (Store.Notification is var n && n.HasValue)
+{
+    <div class="gag-toast @(n.Value.IsError ? "gag-toast--error" : "gag-toast--success")"
+         role="alert">
+        @n.Value.Message
+        <button class="gag-toast__close" @onclick="Store.ClearNotification">✕</button>
+    </div>
+}
+
+@code {
+    private System.Timers.Timer? _autoHide;
+
+    protected override void OnInitialized() => Store.OnChange += OnStoreChange;
+
+    private void OnStoreChange()
+    {
+        InvokeAsync(StateHasChanged);
+
+        _autoHide?.Dispose();
+        if (Store.Notification.HasValue)
+        {
+            _autoHide = new System.Timers.Timer(4500) { AutoReset = false };
+            _autoHide.Elapsed += (_, _) =>
+            {
+                Store.ClearNotification();
+                InvokeAsync(StateHasChanged);
+            };
+            _autoHide.Start();
+        }
+    }
+
+    public void Dispose()
+    {
+        Store.OnChange -= OnStoreChange;
+        _autoHide?.Dispose();
+    }
+}

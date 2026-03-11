@@ -1,0 +1,50 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="/" />
+    <ResourcePreloader />
+    <RadzenTheme Theme="standard-dark" @rendermode="@(new InteractiveServerRenderMode(prerender: false))" />
+    <link rel="stylesheet" href="@Assets["app.css"]" />
+    <link rel="stylesheet" href="@Assets["GAG.App.styles.css"]" />
+    <link rel="stylesheet" href="_content/Z.Blazor.Diagrams/style.min.css" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+    <ImportMap />
+    <link rel="icon" type="image/png" href="favicon.png" />
+    <HeadOutlet @rendermode="@(new InteractiveServerRenderMode(prerender: false))" />
+</head>
+
+<body>
+    <Routes @rendermode="@(new InteractiveServerRenderMode(prerender: false))" />
+    <ReconnectModal />
+    <script src="@Assets["_framework/blazor.web.js"]"></script>
+    <script src="_content/Radzen.Blazor/Radzen.Blazor.js"></script>
+    <script src="_content/Z.Blazor.Diagrams/script.min.js"></script>
+</body>
+
+</html>
+@using Microsoft.AspNetCore.Http
+@using Microsoft.Extensions.Options
+@code {
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+    [Inject] private ThemeService ThemeService { get; set; } = default!;
+    [Inject] private IOptions<CookieThemeServiceOptions> Options { get; set; } = default!;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        if (HttpContext is null) return;
+        var saved = HttpContext.Request.Cookies["GAGTheme"];
+        if (!string.IsNullOrEmpty(saved))
+        {
+            ThemeService.SetTheme(saved, false);
+        }
+        else
+        {
+            HttpContext.Response.Cookies.Append("GAGTheme", "standard-dark",
+                new CookieOptions { Secure = Options.Value.IsSecure, Expires = DateTimeOffset.Now.Add(Options.Value.Duration) });
+        }
+    }
+}

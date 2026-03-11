@@ -1,0 +1,31 @@
+@inject DialogService DialogService
+@inject ThemeService ThemeService
+
+<RadzenStack Gap="1.5rem" class="rz-p-4">
+    <RadzenStack Gap="0.5rem">
+        <RadzenLabel Text="Theme" />
+        <RadzenSelectBar @bind-Value="_theme" TValue="string" Style="width: 100%">
+            <Items>
+                <RadzenSelectBarItem Icon="dark_mode"  Text="Standard Dark"  Value='"standard-dark"' />
+                <RadzenSelectBarItem Icon="light_mode" Text="Standard Light" Value='"standard"' />
+            </Items>
+        </RadzenSelectBar>
+    </RadzenStack>
+    <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End">
+        <RadzenButton Text="OK" ButtonStyle="ButtonStyle.Primary" Click="@Apply" />
+    </RadzenStack>
+</RadzenStack>
+
+@code {
+    [Parameter] public string CurrentTheme { get; set; } = "standard-dark";
+    private string _theme = "standard-dark";
+
+    protected override void OnInitialized() => _theme = CurrentTheme;
+
+    private void Apply()
+    {
+        ThemeService.SetTheme(_theme);
+        DialogService.Close();
+    }
+}
+

@@ -1,0 +1,299 @@
+﻿@page "/"
+@using GAG.App.Canvas
+@using GAG.App.Models
+@using GAG.App.Services
+@using GAG.App.Components.Canvas
+@using GAG.App.Components.Panels
+@inject GraphStore           Store
+@inject ProjectService       ProjectSvc
+@inject FolderPickerService  PickerSvc
+@inject FileGeneratorService GeneratorSvc
+@inject FileWatcherService   WatcherSvc
+@implements IDisposable
+
+<PageTitle>GAG — Graphical App Generator</PageTitle>
+
+@* ── Menu bar ─────────────────────────────────────────────── *@
+<div class="gag-menubar">
+    <RadzenMenu>
+        <RadzenMenuItem Text="File">
+            <ChildContent>
+                <RadzenMenuItem Text="Open" Icon="folder_open" Click="@(args => _ = OpenProjectAsync())" />
+                <RadzenMenuItem Text="New " Icon="add_box" Click="@(args => _ = NewProjectAsync())" />
+                <RadzenMenuItem Text="Reopen Last Project" Icon="history" Disabled="@(GraphStore.GetLastProjectPath() is null)" Click="@(args => _ = ReopenLastAsync())" />
+                <RadzenMenuItem Text="Generate Debug" Icon="build" Disabled="@(!Store.HasProject || _generating)" Click='@(args => _ = HandleGenerate("debug"))' />
+                <RadzenMenuItem Text="Generate Release" Icon="rocket_launch" Disabled="@(!Store.HasProject || _generating)" Click='@(args => _ = HandleGenerate("release"))' />
+                <RadzenMenuItem Text="Close Project" Icon="close" Disabled="@(!Store.HasProject)" Click="@(args => CloseProject())" />
+            </ChildContent>
+        </RadzenMenuItem>
+        <RadzenMenuItem Text="Edit">
+            <ChildContent>
+                <RadzenMenuItem Text="Add Node…" Icon="add_circle" Click="@(args => _ = HandleAddNode())" />
+                <RadzenMenuItem Text="Delete Selected" Icon="delete" Disabled="@(_selectedId is null)" Click="@(args => DeleteSelected())" />
+                <RadzenMenuItem Text="Auto Layout" Icon="grid_view" Click="@(args => AutoLayout())" />
+            </ChildContent>
+        </RadzenMenuItem>
+        <RadzenMenuItem Text="View">
+            <ChildContent>
+                <RadzenMenuItem Text="Node Editor Panel" Icon='@(_nodeEditorVisible ? "check_box" : "check_box_outline_blank")' Click="@(args => ToggleNodeEditor())" />
+                <RadzenMenuItem Text="Debug path" Icon="build_circle" Click='@(args => Store.SetNotification(string.IsNullOrEmpty(Store.DebugPath) ? "(not set)" : Store.DebugPath))' />
+                <RadzenMenuItem Text="Release path" Icon="rocket_launch" Click='@(args => Store.SetNotification(string.IsNullOrEmpty(Store.ReleasePath) ? "(not set)" : Store.ReleasePath))' />
+                <RadzenMenuItem Text="Project Settings" Icon="settings" Click="@(args => _ = OpenProjectSettingsAsync())" />
+            </ChildContent>
+        </RadzenMenuItem>
+        <RadzenMenuItem Text="Window">
+            <ChildContent>
+                <RadzenMenuItem Text="Open Debug folder in Explorer" Icon="folder_open" Disabled="@(string.IsNullOrEmpty(Store.DebugPath))" Click="@(args => FolderPickerService.OpenFolderInExplorer(Store.DebugPath))" />
+                <RadzenMenuItem Text="Open Release folder in Explorer" Icon="folder_open" Disabled="@(string.IsNullOrEmpty(Store.ReleasePath))" Click="@(args => FolderPickerService.OpenFolderInExplorer(Store.ReleasePath))" />
+            </ChildContent>
+        </RadzenMenuItem>
+    </RadzenMenu>
+    <div class="gag-menubar__spacer"></div>
+    @if (Store.HasProject)
+    {
+        <span class="gag-menubar__project" title="@Store.ProjectPath">
+            @Store.ProjectName
+            @if (_saving) { <span class="gag-saving"> saving…</span> }
+        </span>
+    }
+</div>
+
+@* ── Toolbar ──────────────────────────────────────────────── *@
+<div class="gag-toolbar">
+    <span class="gag-brand">GAG</span>
+    <div class="gag-divider"></div>
+    <RadzenButton Text="+ Add Node" ButtonStyle="ButtonStyle.Primary" Size="ButtonSize.Small" Click="@(args => _ = HandleAddNode())" />
+    <RadzenButton Text="⊞ Auto Layout" ButtonStyle="ButtonStyle.Light" Size="ButtonSize.Small" Click="@(args => AutoLayout())" />
+    <div class="gag-divider"></div>
+    @if (!string.IsNullOrEmpty(Store.DebugPath))
+    {
+        <span class="gag-path-label" title="Debug: @Store.DebugPath">🔧 @ShortenPath(Store.DebugPath)</span>
+    }
+    @if (!string.IsNullOrEmpty(Store.ReleasePath))
+    {
+        <span class="gag-path-label" title="Release: @Store.ReleasePath">🚀 @ShortenPath(Store.ReleasePath)</span>
+    }
+    <div class="gag-toolbar__spacer"></div>
+    <RadzenButton Text='@(_generating ? "⏳ …" : "🔧 Debug")'
+                  ButtonStyle="ButtonStyle.Warning"
+                  Size="ButtonSize.Small"
+                  Disabled="@(!Store.HasProject || _generating)"
+                  Click='@(args => _ = HandleGenerate("debug"))' />
+    <RadzenButton Text='@(_generating ? "⏳ …" : "🚀 Release")'
+                  ButtonStyle="ButtonStyle.Success"
+                  Size="ButtonSize.Small"
+                  Disabled="@(!Store.HasProject || _generating)"
+                  Click='@(args => _ = HandleGenerate("release"))' />
+    <div class="gag-divider"></div>
+    <span class="gag-status gag-status--on" title="Server-side — always connected">●</span>
+    <span class="gag-node-count">@_nodeCount nodes</span>
+</div>
+
+@* ── Canvas + side panel ──────────────────────────────────── *@
+<div class="gag-workspace">
+    <GagDiagram @ref="_canvas"
+                SelectedNodeId="@_selectedId"
+                SelectedNodeIdChanged="id => { _selectedId = id; _selectedNode = id is null ? null : _canvas!.FindNode(id); StateHasChanged(); }"
+                OnNodeSelected="node => { _selectedNode = node; StateHasChanged(); }"
+                OnChanged="OnCanvasChanged" />
+    @if (_nodeEditorVisible)
+    {
+        <NodeEditor Node="_selectedNode" OnChanged="OnCanvasChanged" />
+    }
+</div>
+
+<Toast />
+
+@code {
+    private GagDiagram?    _canvas;
+    private string?        _selectedId;
+    private FileNodeModel? _selectedNode;
+    private bool           _nodeEditorVisible = true;
+    private bool           _saving;
+    private bool           _generating;
+    private int            _nodeCount;
+    private bool           _suppressNextReload;
+    private System.Timers.Timer? _saveTimer;
+
+    [Inject] private Microsoft.JSInterop.IJSRuntime JS { get; set; } = default!;
+    [Inject] private DialogService DialogService { get; set; } = default!;
+    [Inject] private ThemeService ThemeService { get; set; } = default!;
+
+    protected override void OnInitialized()
+    {
+        Store.OnChange += Refresh;
+        WatcherSvc.ProjectFileChanged += OnProjectFileChanged;
+        var last = GraphStore.GetLastProjectPath();
+        if (!string.IsNullOrEmpty(last))
+            _ = LoadProjectAsync(last);
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        _nodeCount = _canvas?.AllNodes.Count() ?? 0;
+    }
+
+    // ── Project ops ──────────────────────────────────────────────────────────
+
+    private async Task NewProjectAsync()
+    {
+        var name = await JS.InvokeAsync<string?>("prompt", "Project name:", "MyApp");
+        if (string.IsNullOrWhiteSpace(name)) return;
+        var rootPath = await PickerSvc.PickFolderAsync();
+        if (rootPath is null) return;
+        var (projectFile, debugPath, releasePath) = await ProjectSvc.InitProjectAsync(rootPath, name.Trim());
+        Store.SetProjectPath(projectFile);
+        Store.SetDebugPath(debugPath);
+        Store.SetReleasePath(releasePath);
+        WatcherSvc.WatchProjectFile(projectFile);
+        await LoadProjectAsync(projectFile);
+        Store.SetNotification($"✓ Project \"{name}\" created");
+    }
+
+    private async Task OpenProjectAsync()
+    {
+        var file = await PickerSvc.PickFileAsync();
+        if (file is null) return;
+        await LoadFromFileAsync(file);
+    }
+
+    private async Task ReopenLastAsync()
+    {
+        var last = GraphStore.GetLastProjectPath();
+        if (last is null) { Store.SetNotification("No recent project found", isError: true); return; }
+        await LoadFromFileAsync(last);
+    }
+
+    private async Task LoadFromFileAsync(string projectFile)
+    {
+        var debDir = Path.GetDirectoryName(Path.GetDirectoryName(projectFile))!;
+        var relDir = Path.Combine(Path.GetDirectoryName(debDir)!, "Release");
+        Store.SetProjectPath(projectFile);
+        Store.SetDebugPath(debDir);
+        Store.SetReleasePath(relDir);
+        WatcherSvc.WatchProjectFile(projectFile);
+        await LoadProjectAsync(projectFile);
+    }
+
+    private async Task LoadProjectAsync(string projectFile)
+    {
+        var snapshot = await ProjectSvc.LoadAsync(projectFile);
+        if (snapshot is null) return;
+        if (!string.IsNullOrEmpty(snapshot.DebugPath))   Store.SetDebugPath(snapshot.DebugPath);
+        if (!string.IsNullOrEmpty(snapshot.ReleasePath)) Store.SetReleasePath(snapshot.ReleasePath);
+        await InvokeAsync(() => { _canvas?.LoadSnapshot(snapshot); StateHasChanged(); });
+        Store.SetNotification("✓ Project loaded");
+    }
+
+    // ── Auto-save ─────────────────────────────────────────────────────────────
+
+    private void OnCanvasChanged()
+    {
+        _nodeCount = _canvas?.AllNodes.Count() ?? 0;
+        if (!Store.HasProject) { StateHasChanged(); return; }
+        _saveTimer?.Dispose();
+        _saving = true;
+        _saveTimer = new System.Timers.Timer(800) { AutoReset = false };
+        _saveTimer.Elapsed += async (_, _) =>
+        {
+            var snapshot = _canvas!.BuildSnapshot(Store.DebugPath, Store.ReleasePath);
+            _suppressNextReload = true;
+            await ProjectSvc.SaveAsync(Store.ProjectPath, snapshot);
+            _saving = false;
+            await InvokeAsync(StateHasChanged);
+        };
+        _saveTimer.Start();
+        StateHasChanged();
+    }
+
+    private void OnProjectFileChanged()
+    {
+        if (_suppressNextReload) { _suppressNextReload = false; return; }
+        _ = InvokeAsync(async () =>
+        {
+            await LoadProjectAsync(Store.ProjectPath);
+            Store.SetNotification("↺ Project reloaded from disk");
+        });
+    }
+
+    // ── Generate ──────────────────────────────────────────────────────────────
+
+    private async Task HandleGenerate(string mode)
+    {
+        var targetPath = mode == "debug" ? Store.DebugPath : Store.ReleasePath;
+        if (string.IsNullOrEmpty(targetPath)) { Store.SetNotification($"No {mode} path set", isError: true); return; }
+        if (_canvas?.AllNodes.Any() != true)  { Store.SetNotification("No nodes to generate", isError: true); return; }
+        _generating = true;
+        try
+        {
+            var snapshot = _canvas!.BuildSnapshot(Store.DebugPath, Store.ReleasePath);
+            var files = await GeneratorSvc.GenerateAsync(snapshot.Nodes, snapshot.Edges, targetPath, mode);
+            Store.SetNotification($"✓ Generated {files.Count} file(s) → {mode}");
+        }
+        catch (Exception ex)
+        {
+            Store.SetNotification($"Generation failed: {ex.Message}", isError: true);
+        }
+        finally { _generating = false; StateHasChanged(); }
+    }
+
+    // ── Add node ──────────────────────────────────────────────────────────────
+
+    private async Task HandleAddNode()
+    {
+        var name = await JS.InvokeAsync<string?>("prompt", "File name (e.g. UserService.ts):", "");
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            _canvas?.AddNode(name.Trim());
+            OnCanvasChanged();
+        }
+    }
+
+    // ── Helpers ───────────────────────────────────────────────────────────────
+
+    private static string ShortenPath(string path)
+    {
+        var parts = path.Replace('\\', '/').Split('/');
+        return parts.Length <= 3 ? path : string.Join("/", parts[^3..]);
+    }
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    // ── Menu helpers ──────────────────────────────────────────────────────────
+
+    private void CloseProject()
+    {
+        Store.SetProjectPath(""); Store.SetDebugPath(""); Store.SetReleasePath("");
+    }
+
+    private void DeleteSelected()
+    {
+        if (_selectedId is not null) { _canvas?.DeleteNode(_selectedId); OnCanvasChanged(); }
+    }
+
+    private void AutoLayout()
+    {
+        _canvas?.AutoLayout(); OnCanvasChanged();
+    }
+
+    private void ToggleNodeEditor()
+    {
+        _nodeEditorVisible = !_nodeEditorVisible; StateHasChanged();
+    }
+
+    private async Task OpenProjectSettingsAsync()
+    {
+        await DialogService.OpenAsync<ProjectSettingsDialog>(
+            "Project Settings",
+            new Dictionary<string, object?> { ["CurrentTheme"] = ThemeService.Theme ?? "standard-dark" },
+            new DialogOptions { Width = "360px", CloseDialogOnOverlayClick = true }
+        );
+    }
+
+    public void Dispose()
+    {
+        Store.OnChange -= Refresh;
+        WatcherSvc.ProjectFileChanged -= OnProjectFileChanged;
+        _saveTimer?.Dispose();
+    }
+}

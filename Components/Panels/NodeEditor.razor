@@ -1,0 +1,101 @@
+@using GAG.App.Canvas
+@using GAG.App.Models
+@using GAG.App.Services
+@inject GraphStore Store
+@implements IDisposable
+
+<div class="gag-editor @(Node is null ? "gag-editor--empty" : "")">
+    @if (Node is null)
+    {
+        <div class="gag-editor__placeholder">
+            <p>Select a node to edit</p>
+        </div>
+    }
+    else
+    {
+        <div class="gag-editor__scroll">
+            <h3 class="gag-editor__title">Node Editor</h3>
+
+            <label class="gag-label">File name</label>
+            <input class="gag-input" @bind="Node.Data.FileName" @bind:event="oninput" @bind:after="NotifyChange" />
+
+            <label class="gag-label">Description</label>
+            <textarea class="gag-input gag-textarea" rows="2"
+                      @bind="Node.Data.Description" @bind:event="oninput" @bind:after="NotifyChange"></textarea>
+
+            @* ── Emitted events ────────────────────────── *@
+            <div class="gag-editor__section-header">
+                <span class="gag-label">Emitted Events</span>
+                <RadzenButton Text="+ Add" ButtonStyle="ButtonStyle.Light" Size="ButtonSize.ExtraSmall" Click="AddEmitted" />
+            </div>
+            @for (int i = 0; i < Node.Data.EmittedEvents.Count; i++)
+            {
+                var idx = i;
+                <div class="gag-row">
+                    <input class="gag-input gag-input--sm"
+                           value="@Node.Data.EmittedEvents[idx]"
+                           @oninput="e => { Node.Data.EmittedEvents[idx] = e.Value?.ToString() ?? string.Empty; NotifyChange(); }" />
+                    <RadzenButton Icon="close" ButtonStyle="ButtonStyle.Danger" Size="ButtonSize.ExtraSmall" Click="@(() => { Node.Data.EmittedEvents.RemoveAt(idx); NotifyChange(); })" />
+                </div>
+            }
+
+            @* ── Handled events ────────────────────────── *@
+            <div class="gag-editor__section-header">
+                <span class="gag-label">Handled Events</span>
+                <RadzenButton Text="+ Add" ButtonStyle="ButtonStyle.Light" Size="ButtonSize.ExtraSmall" Click="AddHandled" />
+            </div>
+            @for (int i = 0; i < Node.Data.HandledEvents.Count; i++)
+            {
+                var idx = i;
+                <div class="gag-row">
+                    <input class="gag-input gag-input--sm"
+                           value="@Node.Data.HandledEvents[idx]"
+                           @oninput="e => { Node.Data.HandledEvents[idx] = e.Value?.ToString() ?? string.Empty; NotifyChange(); }" />
+                    <RadzenButton Icon="close" ButtonStyle="ButtonStyle.Danger" Size="ButtonSize.ExtraSmall" Click="@(() => { Node.Data.HandledEvents.RemoveAt(idx); NotifyChange(); })" />
+                </div>
+            }
+
+            @* ── Properties ────────────────────────────── *@
+            <div class="gag-editor__section-header">
+                <span class="gag-label">Properties</span>
+                <RadzenButton Text="+ Add" ButtonStyle="ButtonStyle.Light" Size="ButtonSize.ExtraSmall" Click="AddProperty" />
+            </div>
+            @for (int i = 0; i < Node.Data.Properties.Count; i++)
+            {
+                var idx = i;
+                var prop = Node.Data.Properties[idx];
+                <div class="gag-prop-row">
+                    <input class="gag-input gag-input--sm" placeholder="name"
+                           value="@prop.Name"
+                           @oninput="e => { prop.Name = e.Value?.ToString() ?? string.Empty; NotifyChange(); }" />
+                    <input class="gag-input gag-input--sm" placeholder="type"
+                           value="@prop.Type"
+                           @oninput="e => { prop.Type = e.Value?.ToString() ?? string.Empty; NotifyChange(); }" />
+                    <RadzenButton Icon="close" ButtonStyle="ButtonStyle.Danger" Size="ButtonSize.ExtraSmall" Click="@(() => { Node.Data.Properties.RemoveAt(idx); NotifyChange(); })" />
+                </div>
+            }
+
+            @* ── Code template ───────────────────────── *@
+            <label class="gag-label">Code template (optional)</label>
+            <textarea class="gag-input gag-textarea gag-textarea--code" rows="6"
+                      @bind="Node.Data.Content" @bind:event="oninput" @bind:after="NotifyChange"></textarea>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public FileNodeModel? Node { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private void AddEmitted()  { Node!.Data.EmittedEvents.Add("newEvent"); NotifyChange(); }
+    private void AddHandled()  { Node!.Data.HandledEvents.Add("newEvent"); NotifyChange(); }
+    private void AddProperty() { Node!.Data.Properties.Add(new() { Name = "prop", Type = "string" }); NotifyChange(); }
+
+    private void NotifyChange()
+    {
+        Node?.Refresh();
+        OnChanged.InvokeAsync();
+    }
+
+    public void Dispose() { }
+}

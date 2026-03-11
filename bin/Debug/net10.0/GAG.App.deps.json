@@ -1,0 +1,93 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v10.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v10.0": {
+      "GAG.App/1.0.0": {
+        "dependencies": {
+          "Radzen.Blazor": "9.1.0",
+          "Z.Blazor.Diagrams": "3.0.4.1"
+        },
+        "runtime": {
+          "GAG.App.dll": {}
+        }
+      },
+      "Radzen.Blazor/9.1.0": {
+        "runtime": {
+          "lib/net10.0/Radzen.Blazor.dll": {
+            "assemblyVersion": "9.1.0.0",
+            "fileVersion": "9.1.0.0"
+          }
+        }
+      },
+      "SvgPathProperties/1.1.2": {
+        "runtime": {
+          "lib/netstandard2.0/SvgPathProperties.dll": {
+            "assemblyVersion": "1.1.2.0",
+            "fileVersion": "1.1.2.0"
+          }
+        }
+      },
+      "Z.Blazor.Diagrams/3.0.4.1": {
+        "dependencies": {
+          "Z.Blazor.Diagrams.Core": "3.0.4.1"
+        },
+        "runtime": {
+          "lib/net10.0/Blazor.Diagrams.dll": {
+            "assemblyVersion": "3.0.4.1",
+            "fileVersion": "3.0.4.1"
+          }
+        }
+      },
+      "Z.Blazor.Diagrams.Core/3.0.4.1": {
+        "dependencies": {
+          "SvgPathProperties": "1.1.2"
+        },
+        "runtime": {
+          "lib/net10.0/Blazor.Diagrams.Core.dll": {
+            "assemblyVersion": "3.0.4.1",
+            "fileVersion": "3.0.4.1"
+          }
+        }
+      }
+    }
+  },
+  "libraries": {
+    "GAG.App/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Radzen.Blazor/9.1.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-ZekpcmDlur0RcAAoDoelRFQsZfxW+rEzs89Ewb/iyuwJ+a/ditOXE66qNj1475ZeLY2fh4NEmlZwgpFOXqb0bg==",
+      "path": "radzen.blazor/9.1.0",
+      "hashPath": "radzen.blazor.9.1.0.nupkg.sha512"
+    },
+    "SvgPathProperties/1.1.2": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-oqCX5+CxcLfC1lC6gfzOSM+WOmfwn4V7yzMHQfofi+QmYoY+Hq5oye6BgnqhHC+3BSsiadLSOnfYxpcv/enkcw==",
+      "path": "svgpathproperties/1.1.2",
+      "hashPath": "svgpathproperties.1.1.2.nupkg.sha512"
+    },
+    "Z.Blazor.Diagrams/3.0.4.1": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-A+Muday/GzA5p6adV5LgHsuOAC8uuOXX+1p0jo1Hde7cDEBM/CkYftTm1PaxiGLUf2YK8o+bls2A7dreC9pCyQ==",
+      "path": "z.blazor.diagrams/3.0.4.1",
+      "hashPath": "z.blazor.diagrams.3.0.4.1.nupkg.sha512"
+    },
+    "Z.Blazor.Diagrams.Core/3.0.4.1": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-CLBLNVgHcpCTXUZ1KTQptfIao82jrlVg1c1xnZFCF8+3WNZgRBszRrNFcPtAT8KsUiE+4+iA1eydbWdplOpq2w==",
+      "path": "z.blazor.diagrams.core/3.0.4.1",
+      "hashPath": "z.blazor.diagrams.core.3.0.4.1.nupkg.sha512"
+    }
+  }
+}

@@ -1,0 +1,56 @@
+@using Blazor.Diagrams.Components.Renderers
+@using GAG.App.Canvas
+@using GAG.App.Models
+
+@* Custom node widget rendered by Z.Blazor.Diagrams for FileNodeModel *@
+
+<div class="gag-node @Node.Data.AccentClass() @(Node.Selected ? "gag-node--selected" : "")">
+    <div class="gag-node__header">
+        <span class="gag-node__filename">@Node.Data.FileName</span>
+    </div>
+
+    @if (!string.IsNullOrEmpty(Node.Data.Description))
+    {
+        <p class="gag-node__desc">@Node.Data.Description</p>
+    }
+
+    @if (Node.Data.EmittedEvents.Count > 0)
+    {
+        <div class="gag-node__events">
+            @foreach (var ev in Node.Data.EmittedEvents)
+            {
+                <span class="gag-badge gag-badge--emit">↑ @ev</span>
+            }
+        </div>
+    }
+
+    @if (Node.Data.HandledEvents.Count > 0)
+    {
+        <div class="gag-node__events">
+            @foreach (var ev in Node.Data.HandledEvents)
+            {
+                <span class="gag-badge gag-badge--handle">↓ @ev</span>
+            }
+        </div>
+    }
+
+    @if (Node.Data.Properties.Count > 0)
+    {
+        <ul class="gag-node__props">
+            @foreach (var p in Node.Data.Properties)
+            {
+                <li><span class="gag-prop-name">@p.Name</span>: <span class="gag-prop-type">@p.Type</span></li>
+            }
+        </ul>
+    }
+
+    @* Ports are rendered by Z.Blazor.Diagrams automatically via PortRenderer *@
+    @foreach (var port in Node.Ports)
+    {
+        <PortRenderer @key="port.Id" Port="port" Class="gag-port" />
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public FileNodeModel Node { get; set; } = default!;
+}
